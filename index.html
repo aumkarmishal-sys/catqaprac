@@ -1,0 +1,403 @@
+import React, { useState } from 'react';
+import { BookOpen, Brain, CheckCircle, AlertCircle, Download, Lightbulb } from 'lucide-react';
+
+const CATQuestionGenerator = () => {
+  const [mode, setMode] = useState('home');
+  const [generatedQuestions, setGeneratedQuestions] = useState(null);
+  const [solutions, setSolutions] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [customPrompt, setCustomPrompt] = useState('');
+
+  const generateQuestions = async (type) => {
+    setLoading(true);
+    setMode('generating');
+    
+    let prompt = '';
+    
+    if (type === 'full') {
+      prompt = `Generate a complete 20-question CAT Quantitative Aptitude practice set following these specifications:
+
+- Difficulty: 15-20% harder than actual CAT (99+ percentile level)
+- TRICKINESS: MANDATORY - Each question must have hidden traps and non-obvious approaches
+- Distribution: 12-14 TITA, 6-8 MCQ
+- Topics: Equal coverage across Arithmetic, Algebra, Geometry, Number Systems, Modern Math
+- Multi-concept integration: 4-5 questions must blend multiple topics
+- Time: 2.5-3.5 minutes per question with optimal approach
+
+CRITICAL: DO NOT provide solutions. Only generate questions.
+
+Make questions HIGHLY COMPLEX and TRICKY with:
+- Hidden constraints in casual phrasing
+- Counter-intuitive setups where obvious approach fails
+- Multiple conceptual layers requiring deep insight
+- Pattern recognition challenges
+- Trap elements that catch careful test-takers
+
+End with: "Solutions available on request - type 'Show solutions' when ready"`;
+    } else if (type === 'topic') {
+      prompt = `Generate 10 highly complex and tricky CAT Quantitative Aptitude questions on ${customPrompt || 'mixed topics'}.
+
+Requirements:
+- Difficulty: Above CAT 99 percentile
+- Mix of TITA and MCQ
+- Each question must have hidden traps and require insight
+- Emphasize shortcuts and elegant approaches
+- DO NOT provide solutions initially
+
+End with: "Solutions available on request"`;
+    } else if (type === 'custom') {
+      prompt = customPrompt;
+    }
+
+    try {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 16000,
+          messages: [
+            {
+              role: 'user',
+              content: prompt
+            }
+          ],
+          system: `You are an elite CAT Quantitative Aptitude question generator. Create HIGHLY COMPLEX and EXCEPTIONALLY TRICKY questions that are 15-20% harder than actual CAT exam questions.
+
+CRITICAL RULES:
+1. NEVER provide solutions unless explicitly requested
+2. Each question must have 2-3 "tricky" elements
+3. Hidden constraints and counter-intuitive setups are MANDATORY
+4. Design questions where obvious approach fails
+5. Reward insight over computation
+6. Zero tolerance for mathematical errors
+
+When generating questions ONLY:
+- List all questions clearly
+- Include topic tags
+- For MCQs: provide 4 options with strategic distractors
+- End with: "Solutions available on request - type 'Show solutions' when ready"
+
+When solutions ARE requested:
+- Provide ⚡ Quick Approach with CAT shortcuts
+- Explain 🎯 Key Trick/Shortcut explicitly
+- Show 📊 Step-by-Step Solution
+- Highlight ⚠️ Common Traps & What Makes This Tricky
+- Include ✓ Final Answer with units`
+        })
+      });
+
+      const data = await response.json();
+      const questionText = data.content
+        .filter(item => item.type === 'text')
+        .map(item => item.text)
+        .join('\n');
+
+      setGeneratedQuestions(questionText);
+      setMode('questions');
+    } catch (error) {
+      console.error('Error generating questions:', error);
+      alert('Failed to generate questions. Please try again.');
+      setMode('home');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const requestSolutions = async () => {
+    setLoading(true);
+    
+    try {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 16000,
+          messages: [
+            {
+              role: 'user',
+              content: generatedQuestions
+            },
+            {
+              role: 'assistant',
+              content: 'I\'ve generated the questions. Let me know when you want the solutions!'
+            },
+            {
+              role: 'user',
+              content: 'Show solutions for all questions'
+            }
+          ],
+          system: `You are providing detailed solutions to CAT QA questions. For EACH question provide:
+
+**Q[Number]. Answer: [Correct Answer] | Topic(s): [Topics]**
+
+**⚡ Quick Approach (CAT Exam Style):**
+[Fastest method with advanced tricks and shortcuts]
+
+**🎯 Key Trick/Shortcut:**
+[Explicit statement of the special technique]
+[Why this trick works and when to apply it]
+
+**📊 Step-by-Step Solution:**
+[Clear, concise steps using efficient methods]
+[Highlight the "aha!" moment]
+
+**⚠️ Common Traps & What Makes This Tricky:**
+[The hidden twist or non-obvious element]
+[Common errors students make and why]
+[Why the obvious approach fails]
+
+**✓ Final Answer: [Answer with units]**
+
+---
+
+Emphasize CAT-style shortcuts, pattern recognition, and elegant approaches that save time.`
+        })
+      });
+
+      const data = await response.json();
+      const solutionText = data.content
+        .filter(item => item.type === 'text')
+        .map(item => item.text)
+        .join('\n');
+
+      setSolutions(solutionText);
+    } catch (error) {
+      console.error('Error generating solutions:', error);
+      alert('Failed to generate solutions. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const downloadContent = (content, filename) => {
+    const blob = new Blob([content], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (mode === 'home') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-6">
+        <div className="max-w-4xl mx-auto">
+          {/* Header */}
+          <div className="bg-white rounded-lg shadow-lg p-8 mb-6">
+            <div className="flex items-center gap-3 mb-4">
+              <Brain className="w-10 h-10 text-indigo-600" />
+              <h1 className="text-3xl font-bold text-gray-800">CAT QA Generator Bot</h1>
+            </div>
+            <p className="text-gray-600 mb-2">
+              Elite Question Creator for 99+ Percentile Aspirants
+            </p>
+            <div className="flex items-center gap-2 text-sm text-amber-600 bg-amber-50 p-3 rounded">
+              <AlertCircle className="w-4 h-4" />
+              <span>Questions are 15-20% harder than actual CAT with mandatory tricky elements</span>
+            </div>
+          </div>
+
+          {/* Quick Start Options */}
+          <div className="grid md:grid-cols-2 gap-6 mb-6">
+            <div 
+              onClick={() => generateQuestions('full')}
+              className="bg-white rounded-lg shadow-lg p-6 cursor-pointer hover:shadow-xl transition-shadow border-2 border-transparent hover:border-indigo-500"
+            >
+              <BookOpen className="w-12 h-12 text-indigo-600 mb-4" />
+              <h2 className="text-xl font-bold text-gray-800 mb-2">Full Practice Set</h2>
+              <p className="text-gray-600 mb-4">Generate 20 highly complex questions covering all topics</p>
+              <ul className="text-sm text-gray-500 space-y-1">
+                <li>✓ 12-14 TITA + 6-8 MCQ</li>
+                <li>✓ Equal topic distribution</li>
+                <li>✓ Multi-concept integration</li>
+                <li>✓ 50-60 minute practice</li>
+              </ul>
+            </div>
+
+            <div className="bg-white rounded-lg shadow-lg p-6">
+              <Lightbulb className="w-12 h-12 text-amber-600 mb-4" />
+              <h2 className="text-xl font-bold text-gray-800 mb-2">Topic-Specific Set</h2>
+              <input
+                type="text"
+                placeholder="Enter topic (e.g., Geometry, Probability)"
+                value={customPrompt}
+                onChange={(e) => setCustomPrompt(e.target.value)}
+                className="w-full p-3 border border-gray-300 rounded mb-3 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <button
+                onClick={() => generateQuestions('topic')}
+                className="w-full bg-amber-600 text-white py-3 rounded font-semibold hover:bg-amber-700 transition-colors"
+              >
+                Generate 10 Questions
+              </button>
+            </div>
+          </div>
+
+          {/* Features */}
+          <div className="bg-white rounded-lg shadow-lg p-6">
+            <h3 className="text-lg font-bold text-gray-800 mb-4">What Makes These Questions Special?</h3>
+            <div className="grid md:grid-cols-2 gap-4 text-sm">
+              <div className="flex items-start gap-2">
+                <CheckCircle className="w-5 h-5 text-green-600 mt-0.5" />
+                <div>
+                  <strong>Hidden Traps:</strong> Counter-intuitive setups where obvious approach fails
+                </div>
+              </div>
+              <div className="flex items-start gap-2">
+                <CheckCircle className="w-5 h-5 text-green-600 mt-0.5" />
+                <div>
+                  <strong>Pattern Recognition:</strong> Requires identifying non-standard patterns
+                </div>
+              </div>
+              <div className="flex items-start gap-2">
+                <CheckCircle className="w-5 h-5 text-green-600 mt-0.5" />
+                <div>
+                  <strong>Multi-Layer Complexity:</strong> 2-3 concepts blended seamlessly
+                </div>
+              </div>
+              <div className="flex items-start gap-2">
+                <CheckCircle className="w-5 h-5 text-green-600 mt-0.5" />
+                <div>
+                  <strong>CAT-Style Shortcuts:</strong> Solutions emphasize elegant tricks
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Syllabus Coverage */}
+          <div className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-lg shadow-lg p-6 mt-6">
+            <h3 className="text-lg font-bold mb-3">Complete Syllabus Coverage</h3>
+            <div className="grid md:grid-cols-3 gap-3 text-sm">
+              <div>
+                <strong>Arithmetic:</strong> P&L, SI/CI, TSD, Ratios, Mixtures
+              </div>
+              <div>
+                <strong>Algebra:</strong> Equations, Functions, Inequalities, Logs
+              </div>
+              <div>
+                <strong>Geometry:</strong> Triangles, Circles, Mensuration, Coordinate
+              </div>
+              <div>
+                <strong>Number Systems:</strong> HCF/LCM, Divisibility, Remainders
+              </div>
+              <div>
+                <strong>Modern Math:</strong> P&C, Probability, Set Theory, Series
+              </div>
+              <div>
+                <strong>Miscellaneous:</strong> Trigonometry, Clocks, Calendar
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (mode === 'generating') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+        <div className="bg-white rounded-lg shadow-lg p-12 text-center max-w-md">
+          <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-indigo-600 mx-auto mb-6"></div>
+          <h2 className="text-2xl font-bold text-gray-800 mb-2">Crafting Tricky Questions...</h2>
+          <p className="text-gray-600">
+            Designing complex problems with hidden patterns and counter-intuitive approaches
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (mode === 'questions') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-6">
+        <div className="max-w-5xl mx-auto">
+          {/* Header */}
+          <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
+            <div className="flex justify-between items-center">
+              <div>
+                <h2 className="text-2xl font-bold text-gray-800 mb-2">Your Practice Questions</h2>
+                <p className="text-gray-600">Attempt all questions before requesting solutions</p>
+              </div>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => downloadContent(generatedQuestions, 'CAT_QA_Questions.txt')}
+                  className="flex items-center gap-2 bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700"
+                >
+                  <Download className="w-4 h-4" />
+                  Download
+                </button>
+                <button
+                  onClick={() => {
+                    setMode('home');
+                    setGeneratedQuestions(null);
+                    setSolutions(null);
+                  }}
+                  className="bg-indigo-600 text-white px-6 py-2 rounded hover:bg-indigo-700"
+                >
+                  New Set
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Questions Display */}
+          <div className="bg-white rounded-lg shadow-lg p-8 mb-6">
+            <pre className="whitespace-pre-wrap font-sans text-gray-800 leading-relaxed">
+              {generatedQuestions}
+            </pre>
+          </div>
+
+          {/* Request Solutions Button */}
+          {!solutions && (
+            <div className="bg-gradient-to-r from-green-500 to-emerald-600 rounded-lg shadow-lg p-6 text-center">
+              <h3 className="text-xl font-bold text-white mb-3">Ready for Solutions?</h3>
+              <p className="text-white mb-4 opacity-90">
+                Make sure you've attempted all questions first to maximize learning
+              </p>
+              <button
+                onClick={requestSolutions}
+                disabled={loading}
+                className="bg-white text-green-600 px-8 py-3 rounded-lg font-bold hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {loading ? 'Generating Solutions...' : 'Show All Solutions'}
+              </button>
+            </div>
+          )}
+
+          {/* Solutions Display */}
+          {solutions && (
+            <div className="bg-white rounded-lg shadow-lg p-8 mt-6">
+              <div className="flex justify-between items-center mb-6">
+                <h3 className="text-2xl font-bold text-gray-800">Detailed Solutions</h3>
+                <button
+                  onClick={() => downloadContent(
+                    generatedQuestions + '\n\n' + '='.repeat(80) + '\n\nSOLUTIONS\n\n' + solutions,
+                    'CAT_QA_Complete.txt'
+                  )}
+                  className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700"
+                >
+                  <Download className="w-4 h-4" />
+                  Download All
+                </button>
+              </div>
+              <pre className="whitespace-pre-wrap font-sans text-gray-800 leading-relaxed">
+                {solutions}
+              </pre>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+};
+
+export default CATQuestionGenerator;
